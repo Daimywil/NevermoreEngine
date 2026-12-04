@@ -115,7 +115,11 @@ function GroupPermissionProvider._promiseIsCreator(
 	player: Player
 ): Promise.Promise<boolean>
 	assert(typeof(player) == "Instance" and player:IsA("Player"), "Bad player")
-	assert(player:IsDescendantOf(game), "Bad player")
+
+	-- Player may have left before we resolved (e.g. end-of-match rewards). Don't repopulate caches.
+	if not player:IsDescendantOf(game) then
+		return Promise.rejected("Player is not in the game")
+	end
 
 	if self._creatorCache[player.UserId] then
 		return Promise.resolved(true)
@@ -135,7 +139,12 @@ function GroupPermissionProvider._promiseIsAdmin(
 	self: GroupPermissionProvider,
 	player: Player
 ): Promise.Promise<boolean>
-	assert(player:IsDescendantOf(game))
+	assert(typeof(player) == "Instance" and player:IsA("Player"), "Bad player")
+
+	-- Player may have left before we resolved (e.g. end-of-match rewards). Don't repopulate caches.
+	if not player:IsDescendantOf(game) then
+		return Promise.rejected("Player is not in the game")
+	end
 
 	-- really not saving much time.
 	if self._creatorCache[player.UserId] then
