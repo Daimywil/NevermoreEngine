@@ -27,6 +27,10 @@
 local Maid = {}
 Maid.ClassName = "Maid"
 
+-- unique keys for a derived maid's own tasks, so they never share an index with GiveTask tasks or keys the caller sets
+local DERIVED_UNLINK_KEY = table.freeze({})
+local DERIVED_DURATION_KEY = table.freeze({})
+
 export type MaidTask = (() -> ()) | Instance | thread | any | RBXScriptConnection | nil
 
 export type Maid = typeof(setmetatable(
@@ -309,12 +313,12 @@ function Maid.DeriveNewMaid(self, duration: number?)
 	local newMaid = Maid.new()
 	self[newMaid] = newMaid
 
-	newMaid:GiveTask(function()
+	newMaid[DERIVED_UNLINK_KEY] = function()
 		self[newMaid] = nil
-	end)
+	end
 
 	if duration then
-		newMaid:GiveTask(task.delay(duration, newMaid.Destroy, newMaid))
+		newMaid[DERIVED_DURATION_KEY] = task.delay(duration, newMaid.Destroy, newMaid)
 	end
 
 	return newMaid
