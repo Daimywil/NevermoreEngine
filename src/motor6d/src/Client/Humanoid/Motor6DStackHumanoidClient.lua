@@ -3,7 +3,7 @@
     @class Motor6DStackHumanoidClient
 ]=]
 
-local require = require(script.Parent.loader).load(script)
+local require = shared.loader or require((script :: any):FindFirstAncestor("node_modules")["@daimywil"].loader)
 
 local Binder = require("Binder")
 local Motor6DStackHumanoidBase = require("Motor6DStackHumanoidBase")

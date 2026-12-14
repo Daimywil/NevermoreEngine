@@ -3,7 +3,7 @@
 	@class RoguePropertyModifierData
 ]=]
 
-local require = require(script.Parent.loader).load(script)
+local require = shared.loader or require((script :: any):FindFirstAncestor("node_modules")["@daimywil"].loader)
 
 local AdorneeData = require("AdorneeData")
 local AdorneeDataEntry = require("AdorneeDataEntry")

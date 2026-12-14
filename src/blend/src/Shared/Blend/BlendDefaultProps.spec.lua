@@ -3,7 +3,7 @@
 	@class BlendDefaultProps.spec.lua
 ]]
 
-local require = require(script.Parent.loader).load(script)
+local require = shared.loader or require((script :: any):FindFirstAncestor("node_modules")["@daimywil"].loader)
 
 local BlendDefaultProps = require("BlendDefaultProps")
 local Jest = require("Jest")

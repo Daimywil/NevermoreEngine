@@ -3,7 +3,7 @@
 	A very simple enum implementation that makes typechecking boilerplate simpler.
 
 	```lua
-	local require = require(script.Parent.loader).load(script)
+	local require = shared.loader or require((script :: any):FindFirstAncestor("node_modules")["@daimywil"].loader)
 
 	local SimpleEnum = require("SimpleEnum")
 
@@ -18,7 +18,7 @@
 	@class SimpleEnum
 ]=]
 
-local require = require(script.Parent.loader).load(script)
+local require = shared.loader or require((script :: any):FindFirstAncestor("node_modules")["@daimywil"].loader)
 
 local t = require("t")
 

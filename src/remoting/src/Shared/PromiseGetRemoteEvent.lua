@@ -4,7 +4,7 @@
 	@class PromiseGetRemoteEvent
 ]=]
 
-local require = require(script.Parent.loader).load(script)
+local require = shared.loader or require((script :: any):FindFirstAncestor("node_modules")["@daimywil"].loader)
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")

@@ -3,7 +3,7 @@
 	@class RogueHumanoid
 ]=]
 
-local require = require(script.Parent.loader).load(script)
+local require = shared.loader or require((script :: any):FindFirstAncestor("node_modules")["@daimywil"].loader)
 
 local PlayerHumanoidBinder = require("PlayerHumanoidBinder")
 local RogueHumanoidBase = require("RogueHumanoidBase")

@@ -1,5 +1,8 @@
 --!strict
-local HideUtils = require(script.Parent.Parent.Shared.HideUtils)
+local require = shared.loader or require((script :: any):FindFirstAncestor("node_modules")["@daimywil"].loader)
+
+local HideUtils = require("HideUtils")
+
 --[=[
 	Primarily used for authoring, this hides the tagged instance from render. Great for
 	making bounding boxes in studio that are then hidden upon runtime.
@@ -10,7 +13,7 @@ local HideUtils = require(script.Parent.Parent.Shared.HideUtils)
 	@class Hide
 ]=]
 
-local require = require(script.Parent.loader).load(script)
+local require = shared.loader or require((script :: any):FindFirstAncestor("node_modules")["@daimywil"].loader)
 
 local Binder = require("Binder")
 

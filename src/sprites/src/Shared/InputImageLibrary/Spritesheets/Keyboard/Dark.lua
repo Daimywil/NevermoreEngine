@@ -4,8 +4,7 @@
 	@class KeyboardDark
 ]]
 
-local parent = script:FindFirstAncestorWhichIsA("ModuleScript")
-local require = require(parent.Parent.loader).load(parent)
+local require = shared.loader or require((script :: any):FindFirstAncestor("node_modules")["@daimywil"].loader)
 
 local Spritesheet = require("Spritesheet")
 

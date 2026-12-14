@@ -7,7 +7,7 @@
 	@class ConvexHull3DUtils
 ]=]
 
-local require = require(script.Parent.loader).load(script)
+local require = shared.loader or require((script :: any):FindFirstAncestor("node_modules")["@daimywil"].loader)
 
 local Draw = require("Draw")
 local Queue = require("Queue")

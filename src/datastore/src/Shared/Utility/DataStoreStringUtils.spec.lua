@@ -3,7 +3,7 @@
 	@class DataStoreStringUtils.spec.lua
 ]]
 
-local require = require(script.Parent.loader).load(script)
+local require = shared.loader or require((script :: any):FindFirstAncestor("node_modules")["@daimywil"].loader)
 
 local DataStoreStringUtils = require("DataStoreStringUtils")
 local Jest = require("Jest")

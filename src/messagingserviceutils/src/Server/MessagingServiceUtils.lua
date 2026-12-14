@@ -3,7 +3,7 @@
 	@class MessagingServiceUtils
 ]=]
 
-local require = require(script.Parent.loader).load(script)
+local require = shared.loader or require((script :: any):FindFirstAncestor("node_modules")["@daimywil"].loader)
 
 local HttpService = game:GetService("HttpService")
 local MessagingService = game:GetService("MessagingService")

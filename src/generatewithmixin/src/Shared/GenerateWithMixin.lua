@@ -9,7 +9,7 @@
 	@class GenerateWithMixin
 ]=]
 
-local require = require(script.Parent.loader).load(script)
+local require = shared.loader or require((script :: any):FindFirstAncestor("node_modules")["@daimywil"].loader)
 
 local String = require("String")
 

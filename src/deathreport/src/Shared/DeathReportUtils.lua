@@ -3,7 +3,7 @@
 	@class DeathReportUtils
 ]=]
 
-local require = require(script.Parent.loader).load(script)
+local require = shared.loader or require((script :: any):FindFirstAncestor("node_modules")["@daimywil"].loader)
 
 local CharacterUtils = require("CharacterUtils")
 local HumanoidKillerUtils = require("HumanoidKillerUtils")

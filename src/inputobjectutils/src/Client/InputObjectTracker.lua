@@ -29,7 +29,7 @@
 	@class InputObjectTracker
 ]=]
 
-local require = require(script.Parent.loader).load(script)
+local require = shared.loader or require((script :: any):FindFirstAncestor("node_modules")["@daimywil"].loader)
 
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")

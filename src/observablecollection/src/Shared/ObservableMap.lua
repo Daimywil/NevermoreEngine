@@ -5,7 +5,7 @@ local Subscription = require(script.Parent.Parent.Parent.rx.Shared.Subscription)
 	@class ObservableMap
 ]=]
 
-local require = require(script.Parent.loader).load(script)
+local require = shared.loader or require((script :: any):FindFirstAncestor("node_modules")["@daimywil"].loader)
 
 local Brio = require("Brio")
 local DuckTypeUtils = require("DuckTypeUtils")

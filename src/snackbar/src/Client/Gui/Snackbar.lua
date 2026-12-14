@@ -8,7 +8,7 @@
 	@class Snackbar
 ]=]
 
-local require = require(script.Parent.loader).load(script)
+local require = shared.loader or require((script :: any):FindFirstAncestor("node_modules")["@daimywil"].loader)
 
 local Blend = require("Blend")
 local ButtonDragModel = require("ButtonDragModel")

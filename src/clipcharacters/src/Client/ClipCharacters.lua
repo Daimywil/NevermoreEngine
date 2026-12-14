@@ -4,7 +4,7 @@
 	@class ClipCharacters
 ]=]
 
-local require = require(script.Parent.loader).load(script)
+local require = shared.loader or require((script :: any):FindFirstAncestor("node_modules")["@daimywil"].loader)
 
 local BaseObject = require("BaseObject")
 local ClipCharactersServiceConstants = require("ClipCharactersServiceConstants")
