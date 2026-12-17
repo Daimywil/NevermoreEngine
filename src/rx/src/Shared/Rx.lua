@@ -1425,6 +1425,180 @@ function Rx.combineLatest<K, V>(observables: Map<K, Observable.Observable<V> | V
 	end) :: any
 end
 
+-- Two inputs are by far the most common, so they keep their values in locals instead of a table.
+local function combineLatestPair(project: any, observableA: any, observableB: any): any
+	return Observable.new(function(sub: any)
+		local unset = 2
+		local pending = 2
+		local valueA: any = UNSET_VALUE
+		local valueB: any = UNSET_VALUE
+
+		local function failOnFirst(...)
+			pending -= 1
+			-- never reaches 0 again, so an input that is still being subscribed to emits nothing
+			unset = -1
+			sub:Fail(...)
+		end
+
+		local function completeOnAllPendingDone()
+			pending -= 1
+			if pending == 0 then
+				sub:Complete()
+			end
+		end
+
+		local subscriptionA = observableA:Subscribe(function(value)
+			if valueA == UNSET_VALUE then
+				unset -= 1
+			end
+
+			valueA = value
+
+			if unset == 0 then
+				if project then
+					sub:Fire(project(value, valueB))
+				else
+					sub:Fire(value, valueB)
+				end
+			end
+		end, failOnFirst, completeOnAllPendingDone)
+
+		local subscriptionB = observableB:Subscribe(function(value)
+			if valueB == UNSET_VALUE then
+				unset -= 1
+			end
+
+			valueB = value
+
+			if unset == 0 then
+				if project then
+					sub:Fire(project(valueA, value))
+				else
+					sub:Fire(valueA, value)
+				end
+			end
+		end, failOnFirst, completeOnAllPendingDone)
+
+		return function()
+			subscriptionA:Destroy()
+			subscriptionB:Destroy()
+		end
+	end)
+end
+
+local function combineLatestList(project: any, ...: any): any
+	local count = select("#", ...)
+
+	if count == 2 then
+		return combineLatestPair(project, ...)
+	end
+
+	local observables = { ... }
+
+	return Observable.new(function(sub: any)
+		if count == 0 then
+			if project then
+				sub:Fire(project())
+			else
+				sub:Fire()
+			end
+			sub:Complete()
+			return
+		end
+
+		local unset = count
+		local pending = count
+		local latest: { any } = table.create(count, UNSET_VALUE)
+		local subscriptions = table.create(count)
+
+		local function failOnFirst(...)
+			pending -= 1
+			-- never reaches 0 again, so an input that is still being subscribed to emits nothing
+			unset = -1
+			sub:Fail(...)
+		end
+
+		local function completeOnAllPendingDone()
+			pending -= 1
+			if pending == 0 then
+				sub:Complete()
+			end
+		end
+
+		for index, observable in observables do
+			subscriptions[index] = observable:Subscribe(function(value)
+				if latest[index] == UNSET_VALUE then
+					unset -= 1
+				end
+
+				latest[index] = value
+
+				if unset == 0 then
+					if project then
+						sub:Fire(project(table.unpack(latest, 1, count)))
+					else
+						sub:Fire(table.unpack(latest, 1, count))
+					end
+				end
+			end, failOnFirst, completeOnAllPendingDone)
+		end
+
+		return function()
+			for _, subscription in subscriptions do
+				subscription:Destroy()
+			end
+		end
+	end)
+end
+
+--[=[
+	Equivalent of [Rx.combineLatest], but takes the observables as arguments and emits their latest values as
+	arguments, in the same order, so no table is created for an emission.
+
+	```lua
+	Rx.combineLatestValues(health:Observe(), shield:Observe()):Subscribe(function(currentHealth, currentShield)
+		print(currentHealth + currentShield)
+	end)
+	```
+
+	The observables are subscribed to in the order they are given. Unlike [Rx.combineLatest], every argument must
+	be an observable.
+
+	:::info
+	The roblox-ts compiler writes `Rx.combineLatest({ ... }).Subscribe(({ ... }) => ...)` as this.
+	:::
+
+	@param ... Observable<TEmitted>
+	@return Observable<...TEmitted>
+]=]
+function Rx.combineLatestValues(...: Observable.Observable<...any>): Observable.Observable<...any>
+	return combineLatestList(nil, ...)
+end
+
+--[=[
+	Equivalent of [Rx.combineLatestValues] piped through [Rx.map], as one observable.
+
+	```lua
+	Rx.combineLatestMap(function(currentHealth, currentShield)
+		return currentHealth + currentShield
+	end, health:Observe(), shield:Observe()):Subscribe(print)
+	```
+
+	:::info
+	The roblox-ts compiler writes `Rx.combineLatest({ ... }).Pipe(Rx.map(({ ... }) => ...))` as this.
+	:::
+
+	@param project (...TEmitted) -> U
+	@param ... Observable<TEmitted>
+	@return Observable<U>
+]=]
+function Rx.combineLatestMap<U...>(
+	project: (...any) -> U...,
+	...: Observable.Observable<...any>
+): Observable.Observable<U...>
+	return combineLatestList(project, ...)
+end
+
 --[=[
 	Equivalent of [Rx.combineLatest] and [Rx.throttleDefer] but avoids copying and emitting a new table
 	until after the frame ends. Helpful in scenarios where we write multiple times to a single value in a

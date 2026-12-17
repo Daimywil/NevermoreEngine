@@ -8,6 +8,14 @@ type ToTuple<T> = T extends [unknown, ...unknown[]] ? T : [T];
 
 export type Predicate<T> = (value: T) => boolean;
 
+type CombinedValues<T extends ReadonlyArray<Observable<unknown>>> = {
+  -readonly [K in keyof T]: T[K] extends Observable<infer V>
+    ? V extends LuaTuple<infer L>
+      ? L[0]
+      : V
+    : never;
+};
+
 export namespace Rx {
   const EMPTY: Observable<never>;
   const NEVER: Observable<never>;
@@ -125,6 +133,22 @@ export namespace Rx {
         : V
       : T[K];
   }>;
+
+  /**
+   * `combineLatest` of observables given as arguments: emits their latest values as arguments, without a table.
+   * The compiler writes `Rx.combineLatest({ ... }).Subscribe(({ ... }) => ...)` as this.
+   */
+  function combineLatestValues<T extends ReadonlyArray<Observable<unknown>>>(
+    ...observables: T
+  ): Observable<LuaTuple<[...CombinedValues<T>]>>;
+  /**
+   * `combineLatestValues` piped through `map`, as one observable.
+   * The compiler writes `Rx.combineLatest({ ... }).Pipe(Rx.map(({ ... }) => ...))` as this.
+   */
+  function combineLatestMap<T extends ReadonlyArray<Observable<unknown>>, U>(
+    project: (...values: [...CombinedValues<T>]) => U,
+    ...observables: T
+  ): Observable<U>;
 
   const combineLatestDefer: typeof combineLatest;
   function defer<T>(observableFactory: () => Observable<T>): Observable<T>;
