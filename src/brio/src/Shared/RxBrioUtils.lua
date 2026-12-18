@@ -634,10 +634,29 @@ function RxBrioUtils.mapBrioBrio(project)
 		end
 
 		local observable = project(brio:GetValue())
+		local mapResult = RxBrioUtils._mapResult(brio)
 
-		return RxBrioUtils.completeOnDeath(brio, observable):Pipe({
-			Rx.map(RxBrioUtils._mapResult(brio)) :: any,
-		}) :: any
+		-- [RxBrioUtils.completeOnDeath] and [Rx.map] as one observable, as this is used a lot
+		return Observable.new(function(sub)
+			if brio:IsDead() then
+				sub:Complete()
+				return
+			end
+
+			local connection = brio:GetDiedSignal():Connect(function()
+				sub:Complete()
+			end)
+			local subscription = observable:Subscribe(function(...)
+				if sub:IsPending() then
+					sub:Fire(mapResult(...))
+				end
+			end, sub:GetFailComplete())
+
+			return function()
+				connection:Disconnect()
+				subscription:Destroy()
+			end
+		end) :: any
 	end
 end
 

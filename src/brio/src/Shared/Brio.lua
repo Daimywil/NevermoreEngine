@@ -70,6 +70,10 @@ export type Brio<T...> = typeof(setmetatable(
 	{} :: {
 		n: number?,
 		_diedEvent: Signal.Signal<T...>,
+
+		-- What the brio destroys itself when it dies, after the died signal fired: its first maid, or what
+		-- ends this brio with the ones it is derived from (see BrioUtils)
+		_cleanup: any,
 	},
 	{} :: typeof({ __index = Brio })
 ))
@@ -139,12 +143,14 @@ end
 	@return Signal
 ]=]
 function Brio.GetDiedSignal<T...>(self: Brio<T...>): Signal.Signal<T...>
-	if self:IsDead() then
+	if self.n == nil then
 		error("Brio is dead")
 	end
 
-	if self._diedEvent then
-		return self._diedEvent
+	-- Read with rawget: a field that is not set would otherwise be looked up in the class as well
+	local existing = rawget(self :: any, "_diedEvent")
+	if existing then
+		return existing
 	end
 
 	local diedEvent = Signal.new()
@@ -206,6 +212,21 @@ function Brio.ToMaid<T...>(self: Brio<T...>): Maid.Maid
 	assert(self.n ~= nil, "Brio is dead")
 
 	local maid = Maid.new()
+
+	-- Most brios have one maid and nothing else that waits for their death. That needs no signal: the brio
+	-- cleans the maid itself.
+	if not rawget(self :: any, "_diedEvent") and not rawget(self :: any, "_cleanup") then
+		self._cleanup = maid
+
+		-- A maid that is cleaned before the brio dies is no longer the brio's to clean
+		maid:GiveTask(function()
+			if rawget(self :: any, "_cleanup") then
+				self._cleanup = nil
+			end
+		end)
+
+		return maid
+	end
 
 	maid:GiveTask(self:GetDiedSignal():Connect(function()
 		maid:Destroy()
@@ -274,15 +295,28 @@ function Brio.Destroy<T...>(self: Brio<T...>)
 		return
 	end
 
-	local diedEvent: any = self._diedEvent
+	-- Read with rawget: a field that is not set would otherwise be looked up in the class as well
+	local diedEvent: any = rawget(self :: any, "_diedEvent")
+	local cleanup: any = rawget(self :: any, "_cleanup")
 
 	table.clear(self :: any)
 	table.freeze(self)
 
+	-- The cleanup is older than every died listener, so it comes after them. It runs in a thread of its own,
+	-- as a listener would: a task that errors does not affect who killed the brio.
 	if diedEvent then
+		-- A listener may clean the brio's maid, after which the maid is no longer the brio's to clean
+		local releaseMaid = cleanup and Maid.isMaid(cleanup) and cleanup[1]
+
 		diedEvent:Fire()
+
+		if cleanup and (not releaseMaid or cleanup[1] == releaseMaid) then
+			Signal.spawn(cleanup.Destroy, cleanup)
+		end
+
 		diedEvent:Destroy()
-		diedEvent = nil
+	elseif cleanup then
+		Signal.spawn(cleanup.Destroy, cleanup)
 	end
 end
 

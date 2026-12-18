@@ -12,6 +12,28 @@ local Table = require("Table")
 
 local BrioUtils = {}
 
+-- Kills newBrio when brio dies. newBrio drops the connection when it dies first.
+local function killWithParent(newBrio: any, brio: any)
+	newBrio._cleanup = brio:GetDiedSignal():Connect(function()
+		newBrio:Kill()
+	end)
+end
+
+-- Kills newBrio when any of the brios die
+local function killWithParents(newBrio: any, brios: { any })
+	if #brios == 1 then
+		killWithParent(newBrio, brios[1])
+	elseif #brios > 1 then
+		local maid = Maid.new()
+		for _, brio in brios do
+			maid:GiveTask(brio:GetDiedSignal():Connect(function()
+				newBrio:Kill()
+			end))
+		end
+		newBrio._cleanup = maid
+	end
+end
+
 --[=[
 	Clones a brio, such that it may be killed without affecting the original
 	brio.
@@ -25,19 +47,7 @@ function BrioUtils.clone<T...>(brio: Brio.Brio<T...>): Brio.Brio<T...>
 	end
 
 	local newBrio = Brio.new(brio:GetValue())
-
-	local connection
-	local otherConnection
-	connection = brio:GetDiedSignal():Connect(function()
-		connection:Disconnect()
-		otherConnection:Disconnect()
-		newBrio:Kill()
-	end)
-
-	otherConnection = newBrio:GetDiedSignal():Connect(function()
-		otherConnection:Disconnect()
-		connection:Disconnect()
-	end)
+	killWithParent(newBrio, brio)
 
 	return newBrio
 end
@@ -109,28 +119,18 @@ end
 	@return Brio<U>
 ]=]
 function BrioUtils.first<T..., U...>(brios: { Brio.Brio<T...> }, ...: U...): Brio.Brio<U...>
+	local parents = {}
 	for _, brio: any in brios do
 		if Brio.isBrio(brio) then
 			if brio:IsDead() then
 				return Brio.DEAD :: any
 			end
+			table.insert(parents, brio)
 		end
 	end
 
-	local maid = Maid.new()
 	local topBrio = Brio.new(...)
-
-	for _, brio: any in brios do
-		if Brio.isBrio(brio) then
-			maid:GiveTask(brio:GetDiedSignal():Connect(function()
-				topBrio:Kill()
-			end))
-		end
-	end
-
-	maid:GiveTask(topBrio:GetDiedSignal():Connect(function()
-		maid:DoCleaning()
-	end))
+	killWithParents(topBrio, parents)
 
 	return topBrio
 end
@@ -150,10 +150,7 @@ function BrioUtils.withOtherValues<T..., U...>(brio: Brio.Brio<T...>, ...: U...)
 	end
 
 	local newBrio = Brio.new(...)
-
-	newBrio:ToMaid():GiveTask(brio:GetDiedSignal():Connect(function()
-		newBrio:Kill()
-	end))
+	killWithParent(newBrio, brio)
 
 	return newBrio
 end
@@ -182,16 +179,7 @@ function BrioUtils.extend(brio, ...)
 	end
 
 	local newBrio = Brio.new(unpack(current, 1, values.n + otherValues.n))
-
-	local originalDiedConnection = brio:GetDiedSignal():Connect(function()
-		newBrio:Kill()
-	end)
-
-	local newDiedConnection
-	newDiedConnection = newBrio:GetDiedSignal():Connect(function()
-		originalDiedConnection:Disconnect()
-		newDiedConnection:Disconnect()
-	end)
+	killWithParent(newBrio, brio)
 
 	return newBrio
 end
@@ -220,16 +208,8 @@ function BrioUtils.prepend(brio, ...)
 		current[otherValues.n + i] = values[i]
 	end
 
-	local maid = Maid.new()
 	local newBrio = Brio.new(unpack(current, 1, values.n + otherValues.n))
-
-	maid:GiveTask(brio:GetDiedSignal():Connect(function()
-		newBrio:Kill()
-	end))
-
-	maid:GiveTask(newBrio:GetDiedSignal():Connect(function()
-		maid:DoCleaning()
-	end))
+	killWithParent(newBrio, brio)
 
 	return newBrio
 end
@@ -257,19 +237,8 @@ function BrioUtils.merge<T, U>(brio: Brio.Brio<T>, otherBrio: Brio.Brio<U>): Bri
 		current[values.n + i] = otherValues[i]
 	end
 
-	local maid = Maid.new()
 	local newBrio: Brio.Brio<T & U> = Brio.new(unpack(current, 1, values.n + otherValues.n)) :: any
-
-	maid:GiveTask(brio:GetDiedSignal():Connect(function()
-		newBrio:Kill()
-	end))
-	maid:GiveTask(otherBrio:GetDiedSignal():Connect(function()
-		newBrio:Kill()
-	end))
-
-	maid:GiveTask(newBrio:GetDiedSignal():Connect(function()
-		maid:DoCleaning()
-	end))
+	killWithParents(newBrio, { brio, otherBrio })
 
 	return newBrio
 end

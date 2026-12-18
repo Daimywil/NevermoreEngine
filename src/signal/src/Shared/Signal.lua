@@ -46,17 +46,18 @@
 
 local freeRunnerThread: thread? = nil
 
--- Function which acquires the currently idle handler runner thread, runs the
--- function fn on it, and then releases the thread, returning it to being the
--- currently idle one.
--- If there was a currently idle runner thread already, that's okay, that old
--- one will just get thrown and eventually GCed.
+-- Idle runner threads besides the free one. A fire has no free runner thread when it is inside a handler,
+-- which runs in that thread itself, or when a handler yielded and took the thread with it. Its handlers then
+-- run in a second thread, which is kept here once the first one is free again.
+-- The table holds the threads weakly, so that the garbage collector still frees the ones that are not used.
+local MAX_SPARE_RUNNER_THREADS = 16
+local spareRunnerThreads: { thread } = setmetatable({} :: any, { __mode = "v" })
+
+-- Function which acquires the handler runner thread it is called in, and runs
+-- the function fn on it. The runner releases the thread afterwards.
 local function acquireRunnerThreadAndCallEventHandler(fn, ...)
-	local acquiredRunnerThread = freeRunnerThread
 	freeRunnerThread = nil
 	fn(...)
-	-- The handler finished running, this runner thread is free again.
-	freeRunnerThread = acquiredRunnerThread
 end
 
 -- Coroutine runner that we create coroutines of. The coroutine can be
@@ -68,9 +69,35 @@ local function runEventHandlerInFreeThread()
 	-- arguments would stay on the stack for the duration of the thread's
 	-- existence, temporarily leaking references. Without access to raw bytecode
 	-- there's no way for us to clear the "..." references from the stack.
+	local runnerThread = coroutine.running()
 	while true do
 		acquireRunnerThreadAndCallEventHandler(coroutine.yield())
+		-- The handler finished running, this runner thread is free again.
+		-- If there was a currently idle runner thread already, it is kept as a spare.
+		local otherRunnerThread = freeRunnerThread
+		freeRunnerThread = runnerThread
+		if otherRunnerThread then
+			local spareCount = #spareRunnerThreads
+			if spareCount < MAX_SPARE_RUNNER_THREADS then
+				spareRunnerThreads[spareCount + 1] = otherRunnerThread
+			end
+		end
 	end
+end
+
+-- Returns a spare runner thread, or a new one when there is no spare
+local function takeRunnerThread(): thread
+	local spareCount = #spareRunnerThreads
+	if spareCount > 0 then
+		local runnerThread = spareRunnerThreads[spareCount]
+		spareRunnerThreads[spareCount] = nil
+		return runnerThread
+	end
+
+	local runnerThread = coroutine.create(runEventHandlerInFreeThread)
+	-- Get the runner thread to the first yield
+	coroutine.resume(runnerThread)
+	return runnerThread
 end
 
 --[=[
@@ -211,6 +238,18 @@ function Signal.isSignal(value: any): boolean
 end
 
 --[=[
+	Calls the function in a thread of its own, as [Signal.Fire] does for each handler, so the function
+	may yield or error without affecting the caller. The thread is reused when the function returns
+	without yielding, which makes this cheaper than `task.spawn`.
+
+	@param fn (... T) -> () -- Function to call
+	@param ... T -- Variable arguments to pass to the function
+]=]
+function Signal.spawn<T...>(fn: (T...) -> (), ...: T...): ()
+	task.spawn(freeRunnerThread or takeRunnerThread(), fn, ...)
+end
+
+--[=[
 	Connect a new handler to the event. Returns a connection object that can be disconnected.
 
 	@param fn (... T) -> () -- Function handler called when `:Fire(...)` is called
@@ -289,12 +328,7 @@ function Signal.Fire<T...>(self: Signal<T...>, ...: T...): ()
 		local nextNode = rawget(connection, "_next")
 
 		if rawget(connection, "_signal") then -- isConnected
-			if not freeRunnerThread then
-				freeRunnerThread = coroutine.create(runEventHandlerInFreeThread)
-				-- Get the freeRunnerThread to the first yield
-				coroutine.resume(freeRunnerThread)
-			end
-			task.spawn(freeRunnerThread, connection._fn, ...)
+			task.spawn(freeRunnerThread or takeRunnerThread(), connection._fn, ...)
 		end
 
 		connection = nextNode

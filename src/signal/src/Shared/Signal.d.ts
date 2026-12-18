@@ -26,6 +26,7 @@ export interface Signal<T = void> {
 interface SignalConstructor {
   readonly ClassName: 'Signal';
   isSignal: (value: unknown) => value is Signal<unknown>;
+  spawn: <T extends unknown[]>(fn: (...args: T) => void, ...args: T) => void;
   new <T = void>(): Signal<T>;
 }
 

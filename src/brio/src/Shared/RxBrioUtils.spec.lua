@@ -123,3 +123,76 @@ describe("RxBrioUtils.flatCombineLatest", function()
 		sub:Destroy()
 	end)
 end)
+
+describe("RxBrioUtils.switchMapBrio", function()
+	local function setup(innerValue)
+		local log = {}
+		local outerSub, innerSub
+		local sub = Observable.new(function(sub)
+			outerSub = sub
+		end)
+			:Pipe({
+				RxBrioUtils.switchMapBrio(function(value)
+					table.insert(log, "project " .. value)
+					return Observable.new(function(sub)
+						innerSub = sub
+						sub:Fire(innerValue)
+						return function()
+							table.insert(log, "unsubscribe " .. value)
+						end
+					end)
+				end),
+			})
+			:Subscribe(function(brio)
+				local maid, value = brio:ToMaidAndValue()
+				table.insert(log, "+" .. value)
+				maid:GiveTask(function()
+					table.insert(log, "-" .. value)
+				end)
+			end)
+
+		return log, sub, function(brio)
+			outerSub:Fire(brio)
+			return innerSub
+		end
+	end
+
+	it("should emit brios that die with the outer brio", function()
+		local log, sub, emit = setup("x")
+		local outer = Brio.new("a")
+		emit(outer)
+		expect(log).toEqual({ "project a", "+x" })
+
+		outer:Kill()
+		expect(table.find(log, "-x")).toEqual(expect.any("number"))
+		expect(table.find(log, "unsubscribe a")).toEqual(expect.any("number"))
+		expect(#log).toEqual(4)
+		sub:Destroy()
+	end)
+
+	it("should emit brios that die with the inner brio", function()
+		local inner = Brio.new("y")
+		local log, sub, emit = setup(inner)
+		emit(Brio.new("a"))
+		inner:Kill()
+		expect(log).toEqual({ "project a", "+y", "-y" })
+		sub:Destroy()
+	end)
+
+	it("should unsubscribe from the inner observable when there is a new brio", function()
+		local log, sub, emit = setup("x")
+		emit(Brio.new("a"))
+		emit(Brio.new("b"))
+		expect(log).toEqual({ "project a", "+x", "project b", "unsubscribe a", "+x" })
+		sub:Destroy()
+	end)
+
+	it("should ignore a dead brio", function()
+		local log, sub, emit = setup("x")
+		local outer = Brio.new("a")
+		outer:Kill()
+		emit(outer)
+		expect(log).toEqual({})
+		sub:Destroy()
+	end)
+end)
