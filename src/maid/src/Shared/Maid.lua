@@ -98,11 +98,12 @@ end
 	@return MaidTask
 ]]
 function Maid.__index(self: Maid, index: any)
-	if Maid[index] then
-		return Maid[index]
-	else
-		return self._tasks[index]
+	local member = (Maid :: any)[index]
+	if member then
+		return member
 	end
+
+	return self._tasks[index]
 end
 
 --[[
