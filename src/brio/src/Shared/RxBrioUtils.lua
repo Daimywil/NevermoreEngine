@@ -447,7 +447,116 @@ end
 	@return (source: Observable<Brio<TBrio>>) -> Observable<Brio<TResult>>
 ]=]
 function RxBrioUtils.switchMapBrio(project)
-	return Rx.switchMap(RxBrioUtils.mapBrioBrio(project) :: any)
+	-- [Rx.switchMap] and [RxBrioUtils.mapBrioBrio] as one observable, as this is used a lot
+	return function(source)
+		return Observable.new(function(sub)
+			local isSourceComplete = false
+			local isCurrentComplete = false
+			local currentIndex: number? = 0
+			local diedConnection: any = nil
+			local subscription: any = nil
+
+			local function stopCurrent()
+				local oldConnection, oldSubscription = diedConnection, subscription
+				diedConnection, subscription = nil, nil
+
+				if oldConnection then
+					oldConnection:Disconnect()
+				end
+				if oldSubscription then
+					oldSubscription:Destroy()
+				end
+			end
+
+			local function checkComplete()
+				if isSourceComplete and isCurrentComplete then
+					currentIndex = nil
+					sub:Complete()
+				end
+			end
+
+			local sourceSubscription = source:Subscribe(function(brio)
+				isCurrentComplete = false
+
+				local observable: any = if brio:IsDead() then nil else project(brio:GetValue())
+
+				-- The project function ended us
+				if not currentIndex then
+					return
+				end
+
+				local index = currentIndex + 1
+				currentIndex = index
+				stopCurrent()
+
+				-- Stopping the last subscription ended us, or emitted another brio
+				if currentIndex ~= index then
+					return
+				end
+
+				if brio:IsDead() then
+					isCurrentComplete = true
+					checkComplete()
+					return
+				end
+
+				local mapResult = RxBrioUtils._mapResult(brio)
+
+				local function onComplete()
+					if currentIndex ~= index then
+						return
+					end
+
+					-- Whoever listens to us cleans up before the project's observable does
+					local oldSubscription = subscription
+					subscription = nil
+
+					-- Nothing this brio still emits counts
+					currentIndex = index + 1
+					isCurrentComplete = true
+					checkComplete()
+					stopCurrent()
+
+					if oldSubscription then
+						oldSubscription:Destroy()
+					end
+				end
+
+				diedConnection = brio:GetDiedSignal():Connect(onComplete)
+
+				local newSubscription = observable:Subscribe(function(...)
+					if currentIndex == index then
+						sub:Fire(mapResult(...))
+					end
+				end, function(...)
+					if currentIndex == index then
+						currentIndex = nil
+						subscription = nil -- trust subscription to clean itself up
+						sub:Fail(...)
+					end
+				end, onComplete)
+
+				if currentIndex == index then
+					subscription = newSubscription
+				else
+					-- Subscribing completed or ended us, or emitted another brio
+					newSubscription:Destroy()
+				end
+			end, function(...)
+				currentIndex = nil
+				sub:Fail(...)
+			end, function()
+				isSourceComplete = true
+				checkComplete()
+			end)
+
+			return function()
+				currentIndex = nil
+				stopCurrent()
+				sourceSubscription:Destroy()
+			end
+		end) :: any
+	end
 end
 
 --[=[
